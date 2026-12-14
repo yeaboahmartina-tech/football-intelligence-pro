@@ -49,8 +49,8 @@ $('load-performance').onclick=async()=>{const el=$('performance-status');el.text
 $('settle-results').onclick=async()=>{const b=$('settle-results'),el=$('performance-status');b.disabled=true;el.textContent='Checking completed fixtures against API-Football…';try{const r=await fetch('/api/settle-results',{method:'POST'});const d=await r.json();if(!r.ok)throw Error(d.error||'Settlement failed');el.textContent='Settlement complete. Newly settled: '+d.newly_settled+'.';$('load-performance').click();}catch(e){el.textContent='Settlement unavailable: '+e.message;}finally{b.disabled=false;}};
 async function init(){
  $('today-label').textContent='Today · '+new Date().toLocaleDateString('en-GH',{dateStyle:'full',timeZone:'Africa/Accra'});
- try{const d=await(await fetch('/api/health')).json();$('status').textContent=d.provider_configured?'API-Football key detected. Ready to search today’s fixtures.':'API-Football key not detected. Live daily generation is unavailable.';}
- catch(e){$('status').textContent='Could not check API connection.';}
+ try{const d=await(await fetch('/api/health')).json();$('status').textContent=d.provider_configured?'API key is configured. Checking provider connection…':'API-Football key not detected. Live daily generation is unavailable.';if(d.provider_configured){const pr=await fetch('/api/provider-status');const pd=await pr.json();$('status').textContent=pr.ok?'API-Football connection verified. Ready to analyse live fixtures.':'API key is present, but provider verification failed: '+(pd.message||'Check API subscription and key.');}}
+ catch(e){$('status').textContent='Could not verify API-Football connection: '+e.message;}
 }
 init();
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
