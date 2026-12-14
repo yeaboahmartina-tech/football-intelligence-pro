@@ -75,7 +75,36 @@ def generate_today():
         stats_requests = 0
         stats_empty = 0
         stats_missing_fields = 0
-        # Bound daily calls to protect API quotas. The full fixture list is still shown.
+        historical_fallback_count = 0
+
+        def get_free_plan_statistics(team_id, league_id, requested_season):
+            """Use current-season stats when allowed; otherwise use clearly labelled historical data."""
+            cache_key = (team_id, league_id, requested_season)
+            if cache_key in stats_cache:
+                return stats_cache[cache_key]
+            try:
+                stats_requests += 1
+                stats = provider.team_statistics(team_id, league_id, requested_season)
+                entry = (stats, requested_season)
+            except Exception as exc:
+                message = str(exc)
+                if "Free plans do not have access to this season" not in message:
+                    raise
+                entry = (None, None)
+                for fallback_season in (2024, 2023, 2022):
+                    try:
+                        stats_requests += 1
+                        historical = provider.team_statistics(team_id, league_id, fallback_season)
+                        if historical:
+                            entry = (historical, fallback_season)
+                            break
+                    except Exception as fallback_exc:
+                        if "Free plans do not have access to this season" not in str(fallback_exc):
+                            raise
+            stats_cache[cache_key] = entry
+            return entry
+
+        # Bound daily calls to protect the free API quota. The full fixture list is still shown.
         for fixture in upcoming[:30]:
             teams = fixture.get("teams", {})
             league = fixture.get("league", {})
@@ -85,15 +114,21 @@ def generate_today():
             if not all((home_id, away_id, league_id, season)):
                 continue
             try:
-                for team_id in (home_id, away_id):
-                    cache_key = (team_id, league_id, season)
-                    if cache_key not in stats_cache:
-                        stats_requests += 1
-                        stats_cache[cache_key] = provider.team_statistics(
-                            team_id, league_id, season, date=date
-                        )
-                hs = stats_cache[(home_id, league_id, season)]
-                aws = stats_cache[(away_id, league_id, season)]
+                home_entry = get_free_plan_statistics(home_id, league_id, season)
+                away_entry = get_free_plan_statistics(away_id, league_id, season)
+                hs, home_stats_season = home_entry
+                aws, away_stats_season = away_entry
+                if home_stats_season is None or away_stats_season is None:
+                    if len(stats_diagnostics) < 8:
+                        stats_diagnostics.append({
+                            "fixture": str(home.get("name","?")) + " vs " + str(away.get("name","?")),
+                            "reason": "No statistics were available in the free-plan seasons 2024, 2023 or 2022.",
+                            "allowed_fallback_seasons": [2024, 2023, 2022]
+                        })
+                    continue
+                stats_season_used = min(home_stats_season, away_stats_season)
+                if home_stats_season != season or away_stats_season != season:
+                    historical_fallback_count += 1
                 if not hs or not aws:
                     stats_empty += 1
                     if len(stats_diagnostics) < 8:
@@ -129,6 +164,11 @@ def generate_today():
                 result["league"] = league.get("name")
                 result["country"] = league.get("country")
                 result["team_stats_based"] = True
+                result["statistics_season"] = stats_season_used
+                result["statistics_label"] = (
+                    "Historical baseline — " + str(stats_season_used) + " season; not current form"
+                    if stats_season_used != season else "Current-season team statistics"
+                )
                 result["correct_score"] = result["correct_scores"][0]
                 result["confidence_score"] = round(
                     result["correct_score"]["probability"] * 0.65
@@ -152,6 +192,8 @@ def generate_today():
             "statistics_requests": stats_requests,
             "empty_statistics_pairs": stats_empty,
             "missing_average_pairs": stats_missing_fields,
+            "historical_fallback_matches": historical_fallback_count,
+            "statistics_source_notice": "Where the free API plan blocks the current season, older season data (2024, then 2023 or 2022) is used only as a historical baseline and is explicitly labelled. These are not current-form predictions.",
             "statistics_diagnostics": stats_diagnostics,
             "errors": errors[:5],
             "message": (
