@@ -6,7 +6,7 @@ from fip.engine import analyze_match
 from fip.providers import FootballProvider
 
 load_dotenv()
-app = Flask(__name__)
+app = Flask(__name__, template_folder="fip/templates", static_folder="fip/static")
 app.config["SECRET_KEY"] = os.getenv("FLASK_SECRET_KEY", "dev-only-change-me")
 provider = FootballProvider(os.getenv("API_FOOTBALL_KEY", ""))
 
