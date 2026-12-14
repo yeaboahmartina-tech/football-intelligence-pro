@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: football-intelligence-pro
+    runtime: python
+    plan: free
+    region: frankfurt
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn -w 1 -b 0.0.0.0:$PORT app:app
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATA_PROVIDER
+        value: api_football
+      - key: FLASK_SECRET_KEY
+        generateValue: true
+      - key: API_FOOTBALL_KEY
+        sync: false
+      - key: DATABASE_PATH
+        value: instance/fip.sqlite3
