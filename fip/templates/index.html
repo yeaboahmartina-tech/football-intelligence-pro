@@ -1,5 +1,7 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101b31"><link rel="manifest" href="/static/manifest.json"><link rel="stylesheet" href="/static/style.css?v=20261214b"><title>Football Intelligence Pro</title></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101b31"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#131f33;--line:#263650;--text:#eef4ff;--muted:#9eacc1;--blue:#6da9ff;--gold:#f5c76b}*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 80% 0,#1a3154 0,transparent 36%),var(--bg);color:var(--text);font:16px/1.5 system-ui,Arial}header{height:70px;padding:0 max(5vw,20px);display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);background:#0b1220dd}.brand{font-weight:800;letter-spacing:.06em}.brand b{color:var(--blue)}.tag,.eyebrow{font-size:11px;letter-spacing:.16em;color:var(--gold)}main{max-width:1120px;margin:35px auto;padding:0 18px}.hero{display:flex;align-items:center;justify-content:space-between;padding:35px 0 45px}.hero h1{font-size:clamp(34px,6vw,60px);line-height:1.05;margin:8px 0 14px;max-width:650px}.hero h1 span{color:var(--blue)}.hero p{color:var(--muted)}.hero-mark{font-size:48px;font-weight:900;color:var(--gold);border:2px solid #806d45;border-radius:50%;width:125px;height:125px;display:grid;place-content:center;text-align:center;line-height:1}.hero-mark small{font-size:13px;letter-spacing:.3em}.panel{background:linear-gradient(145deg,#17253b,#111c2e);border:1px solid var(--line);border-radius:18px;padding:24px;margin:18px 0;box-shadow:0 14px 40px #0002}.section-head{display:flex;justify-content:space-between;align-items:center}h2{margin:0 0 5px;font-size:22px}.muted,.section-head p{color:var(--muted);font-size:14px}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;margin:22px 0}.form-grid label{font-size:13px;color:var(--muted)}input{display:block;width:100%;margin-top:6px;background:#0c1728;border:1px solid var(--line);border-radius:9px;padding:12px;color:white;font:inherit}button{background:var(--blue);color:#071326;border:0;border-radius:9px;padding:12px 20px;font-weight:800;cursor:pointer}.secondary{background:#243752;color:white}.hidden{display:none}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.pick,.metric{background:#0c1728;border:1px solid var(--line);padding:15px;border-radius:12px}.pick strong{font-size:23px;color:var(--gold)}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:18px 0}.metric small{display:block;color:var(--muted)}.metric b{font-size:22px}.score-list{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.score{padding:13px;background:#0c1728;border:1px solid var(--line);border-radius:10px;text-align:center}.score b{display:block;font-size:24px;color:var(--gold)}.disclaimer{color:var(--muted);font-size:12px;text-align:center;padding:20px}.error{color:#ff9b9b}@media(max-width:600px){header{height:auto;padding:15px;display:block}.tag{display:none}.hero-mark{display:none}.form-grid{grid-template-columns:1fr}.panel{padding:18px}.score-list{grid-template-columns:repeat(2,1fr)}}
+</style><title>Football Intelligence Pro</title></head>
 <body><header><div class="brand">⚽ FOOTBALL <b>INTELLIGENCE PRO</b></div><span class="tag">DAILY MATCH INTELLIGENCE</span></header>
 <main>
 <section class="hero"><div><p class="eyebrow">AUTOMATED DAILY ANALYSIS</p><h1>Today's football predictions, <span>analysed automatically.</span></h1><p>Retrieve today's fixtures, evaluate team season form and rank the strongest available correct-score opportunities.</p></div><div class="hero-mark">FIP<br><small>PRO</small></div></section>
@@ -10,4 +12,41 @@
 <section class="panel"><div class="section-head"><div><h2>All analysed fixtures</h2><p id="all-count">The strongest matches analysed for today will appear here.</p></div></div><div id="all-matches" class="cards muted">No analysis has been generated yet.</div></section>
 <section class="panel"><div class="section-head"><div><h2>Other prediction markets</h2><p>Available for each analysed fixture.</p></div></div><div id="market-note" class="muted">Generate today's predictions to see goal probabilities, corners estimates, half-time/full-time and highest-scoring half.</div></section>
 <p class="disclaimer">Predictions are probability estimates, not guarantees or betting advice. Correct-score probabilities are inherently low. Goal estimates use available team season averages; corner and half-time markets remain approximate unless verified match-level data is available. The system will not invent picks when statistics are missing.</p>
-</main><script src="/static/app.js?v=20261214b"></script></body></html>
+</main><script>
+const $=id=>document.getElementById(id);
+const pct=x=>(Number(x)||0).toFixed(1)+'%';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtDate=s=>{try{return new Date(s).toLocaleString('en-GH',{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Accra'})}catch(e){return s||'Kick-off TBC'}};
+function renderPick(x,i){
+ const score=x.correct_score||x.correct_scores?.[0]||{};
+ return '<article class="pick"><div class="section-head"><b>#'+(i+1)+' '+esc(x.home)+' vs '+esc(x.away)+'</b><span class="tag">'+esc(x.league||'League')+'</span></div><div class="score-list"><div class="score"><small>Top correct score</small><b>'+esc(score.score||'—')+'</b><strong>'+pct(score.probability)+'</strong></div><div class="score"><small>Model confidence index</small><b>'+pct(x.confidence_score)+'</b></div></div><p class="muted">'+fmtDate(x.kickoff)+'</p><div class="metrics"><div class="metric"><small>Home win</small><b>'+pct(x.result.home)+'</b></div><div class="metric"><small>Draw</small><b>'+pct(x.result.draw)+'</b></div><div class="metric"><small>Away win</small><b>'+pct(x.result.away)+'</b></div><div class="metric"><small>Over 2.5 goals</small><b>'+pct(x.goals['over_2.5'])+'</b></div><div class="metric"><small>Expected goals</small><b>'+x.expected_goals.total+'</b></div><div class="metric"><small>Expected corners*</small><b>'+x.corners.total+'</b></div><div class="metric"><small>First-half corners*</small><b>'+(x.first_half.home_corners_estimate+x.first_half.away_corners_estimate).toFixed(1)+'</b></div><div class="metric"><small>Highest-scoring half*</small><b>'+esc(x.highest_scoring_half)+'</b></div></div><details><summary>More markets and model details</summary><p>Half-time/full-time leading combinations: '+x.htft_top.map(y=>esc(y.combination)+' '+pct(y.probability)).join(' · ')+'</p><p>Goal lines: '+Object.entries(x.goals).map(([k,v])=>esc(k.replaceAll('_',' '))+' '+pct(v)).join(' · ')+'</p><p class="muted">'+esc(x.model_note)+'</p></details></article>';
+}
+$('generate').onclick=async()=>{
+ const btn=$('generate');btn.disabled=true;btn.textContent='SEARCHING FIXTURES & ANALYSING…';
+ $('status').textContent='Connecting to API-Football and retrieving today's fixtures…';
+ $('daily-results').classList.add('hidden');$('summary').classList.add('hidden');
+ $('top-picks').innerHTML='';$('all-matches').textContent='Analysing available fixtures. Please wait…';
+ try{
+  const r=await fetch('/api/generate-today',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})});
+  const d=await r.json();if(!r.ok)throw Error(d.error||'Daily analysis failed');
+  $('today-label').textContent='Date: '+d.date+' · Fixtures retrieved from API-Football';
+  $('status').textContent=d.message||'Analysis complete.';
+  $('summary').classList.remove('hidden');
+  $('summary').innerHTML='<div class="metric"><small>Fixtures found</small><b>'+d.fixtures_found+'</b></div><div class="metric"><small>Upcoming</small><b>'+d.upcoming_fixtures+'</b></div><div class="metric"><small>Analysed with team stats</small><b>'+d.analyzed+'</b></div><div class="metric"><small>Daily shortlist</small><b>'+d.predictions.length+'/4</b></div>';
+  if(d.predictions.length){$('daily-results').classList.remove('hidden');$('top-picks').innerHTML=d.predictions.map(renderPick).join('');}
+  else $('top-picks').innerHTML='<p class="muted">No reliable picks available for this date. Try again later or check API access and competition statistics.</p>';
+  $('all-count').textContent='Showing '+d.matches.length+' analysed fixtures (maximum 30 per run to control API usage).';
+  $('all-matches').innerHTML=d.matches.length?d.matches.map((x,i)=>renderPick(x,i)).join(''):'No matches had sufficient team statistics for analysis.';
+  $('market-note').textContent='*Corner, first-half and highest-scoring-half values are model estimates, not verified market data. HT/FT combinations are statistical approximations.';
+ }catch(e){$('status').textContent=e.message;$('all-matches').textContent='Could not complete daily analysis.';}
+ finally{btn.disabled=false;btn.textContent='⚡ GENERATE TODAY’S PREDICTIONS';}
+};
+async function init(){
+ $('today-label').textContent='Today · '+new Date().toLocaleDateString('en-GH',{dateStyle:'full',timeZone:'Africa/Accra'});
+ try{const d=await(await fetch('/api/health')).json();$('status').textContent=d.provider_configured?'API-Football key detected. Ready to search today’s fixtures.':'API-Football key not detected. Live daily generation is unavailable.';}
+ catch(e){$('status').textContent='Could not check API connection.';}
+}
+init();
+if('serviceWorker'in navigator)navigator.serviceWorker.getRegistrations().then(rs=>rs.forEach(r=>r.unregister())).catch(()=>{});
+
+</script></body></html>
