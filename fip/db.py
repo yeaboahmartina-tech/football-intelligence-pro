@@ -123,3 +123,11 @@ def performance():
         k: {"correct": v, "sample_size": n, "accuracy": round(v / n * 100, 2) if n else None}
         for k, v in totals.items() if k != "settled_matches"
     }, "note": "Only settled matches are counted. Empty history is reported as unavailable, not 0% accuracy."}
+
+ 
+def pending_dates(limit=14):
+    with connect() as c:
+        rows = c.execute("""SELECT DISTINCT match_date FROM analyses
+            WHERE status='pending' AND fixture_id IS NOT NULL AND match_date IS NOT NULL
+            ORDER BY match_date DESC LIMIT ?""", (int(limit),)).fetchall()
+    return [r["match_date"] for r in rows]
