@@ -53,6 +53,6 @@ async function init(){
  catch(e){$('status').textContent='Could not check API connection.';}
 }
 init();
-if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/static/sw.js').catch(()=>{}));
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 
 </script></body></html>
