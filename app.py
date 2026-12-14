@@ -71,6 +71,10 @@ def generate_today():
         stats_cache = {}
         ranked = []
         errors = []
+        stats_diagnostics = []
+        stats_requests = 0
+        stats_empty = 0
+        stats_missing_fields = 0
         # Bound daily calls to protect API quotas. The full fixture list is still shown.
         for fixture in upcoming[:30]:
             teams = fixture.get("teams", {})
@@ -84,18 +88,37 @@ def generate_today():
                 for team_id in (home_id, away_id):
                     cache_key = (team_id, league_id, season)
                     if cache_key not in stats_cache:
+                        stats_requests += 1
                         stats_cache[cache_key] = provider.team_statistics(
                             team_id, league_id, season, date=date
                         )
                 hs = stats_cache[(home_id, league_id, season)]
                 aws = stats_cache[(away_id, league_id, season)]
                 if not hs or not aws:
+                    stats_empty += 1
+                    if len(stats_diagnostics) < 8:
+                        stats_diagnostics.append({
+                            "fixture": str(home.get("name","?")) + " vs " + str(away.get("name","?")),
+                            "reason": "The team-statistics endpoint returned an empty response for at least one team.",
+                            "home_stats_received": bool(hs), "away_stats_received": bool(aws),
+                            "league_id": league_id, "season": season
+                        })
                     continue
                 home_scored = _average(hs, "for", "home")
                 home_conceded = _average(hs, "against", "home")
                 away_scored = _average(aws, "for", "away")
                 away_conceded = _average(aws, "against", "away")
                 if None in (home_scored, home_conceded, away_scored, away_conceded):
+                    stats_missing_fields += 1
+                    if len(stats_diagnostics) < 8:
+                        stats_diagnostics.append({
+                            "fixture": str(home.get("name","?")) + " vs " + str(away.get("name","?")),
+                            "reason": "Statistics were returned, but one or more venue-specific goal averages were missing.",
+                            "home_average_for": home_scored, "home_average_against": home_conceded,
+                            "away_average_for": away_scored, "away_average_against": away_conceded,
+                            "home_stats_keys": list(hs.keys())[:20] if isinstance(hs, dict) else str(type(hs)),
+                            "away_stats_keys": list(aws.keys())[:20] if isinstance(aws, dict) else str(type(aws))
+                        })
                     continue
                 result = analyze_match(
                     home.get("name", "Home"), away.get("name", "Away"),
@@ -126,6 +149,10 @@ def generate_today():
             "predictions": ranked[:4],
             "matches": ranked,
             "limited_to": 30,
+            "statistics_requests": stats_requests,
+            "empty_statistics_pairs": stats_empty,
+            "missing_average_pairs": stats_missing_fields,
+            "statistics_diagnostics": stats_diagnostics,
             "errors": errors[:5],
             "message": (
                 "Ranked using current-season home/away scoring and conceding averages."
