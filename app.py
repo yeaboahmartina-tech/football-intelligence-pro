@@ -1,4 +1,5 @@
 import os
+from datetime import datetime
 from flask import Flask, jsonify, render_template, request
 from dotenv import load_dotenv
 from fip.db import init_db, save_analysis, daily_picks, history
@@ -20,64 +21,156 @@ def index():
 
 @app.get("/api/health")
 def health():
-    return jsonify({"status":"ok","provider_configured":provider.configured})
+    return jsonify({"status": "ok", "provider_configured": provider.configured})
 
 @app.get("/api/fixtures")
 def fixtures():
-    date = request.args.get("date")
-    league = request.args.get("league", type=int)
-    season = request.args.get("season", type=int)
+    date = request.args.get("date") or datetime.now().strftime("%Y-%m-%d")
     if not provider.configured:
-        return jsonify({"fixtures":[],"demo":True,"message":"Add API_FOOTBALL_KEY in the environment to load live fixtures."})
+        return jsonify({"fixtures": [], "demo": True, "message": "API-Football key is not configured."})
     try:
-        return jsonify({"fixtures":provider.fixtures(date=date, league=league, season=season),"demo":False})
+        rows = provider.fixtures(date=date)
+        return jsonify({"fixtures": rows, "demo": False, "date": date, "count": len(rows)})
     except Exception as exc:
-        return jsonify({"error":str(exc),"fixtures":[]}), 502
+        return jsonify({"error": str(exc), "fixtures": []}), 502
+
+def _average(stats, group, venue):
+    try:
+        value = stats["goals"][group]["average"][venue]
+        return float(value)
+    except (KeyError, TypeError, ValueError):
+        return None
+
+@app.post("/api/generate-today")
+def generate_today():
+    if not provider.configured:
+        return jsonify({"error": "Live data is not connected. Add API_FOOTBALL_KEY in Render Environment."}), 503
+
+    today = request.get_json(silent=True) or {}
+    date = today.get("date") or datetime.now().strftime("%Y-%m-%d")
+    try:
+        fixtures = provider.fixtures(date=date, timezone="Africa/Accra")
+        upcoming = [
+            f for f in fixtures
+            if f.get("fixture", {}).get("status", {}).get("short") in ("NS", "TBD")
+        ]
+        if not upcoming:
+            return jsonify({
+                "date": date, "fixtures_found": len(fixtures), "analyzed": 0,
+                "predictions": [], "message": "No upcoming fixtures were returned for this date."
+            })
+
+        stats_cache = {}
+        ranked = []
+        errors = []
+        # Bound daily calls to protect API quotas. The full fixture list is still shown.
+        for fixture in upcoming[:30]:
+            teams = fixture.get("teams", {})
+            league = fixture.get("league", {})
+            home, away = teams.get("home", {}), teams.get("away", {})
+            league_id, season = league.get("id"), league.get("season")
+            home_id, away_id = home.get("id"), away.get("id")
+            if not all((home_id, away_id, league_id, season)):
+                continue
+            try:
+                for team_id in (home_id, away_id):
+                    cache_key = (team_id, league_id, season)
+                    if cache_key not in stats_cache:
+                        stats_cache[cache_key] = provider.team_statistics(
+                            team_id, league_id, season, date=date
+                        )
+                hs = stats_cache[(home_id, league_id, season)]
+                aws = stats_cache[(away_id, league_id, season)]
+                if not hs or not aws:
+                    continue
+                home_scored = _average(hs, "for", "home")
+                home_conceded = _average(hs, "against", "home")
+                away_scored = _average(aws, "for", "away")
+                away_conceded = _average(aws, "against", "away")
+                if None in (home_scored, home_conceded, away_scored, away_conceded):
+                    continue
+                result = analyze_match(
+                    home.get("name", "Home"), away.get("name", "Away"),
+                    home_scored, away_scored, home_conceded, away_conceded
+                )
+                result["fixture_id"] = fixture.get("fixture", {}).get("id")
+                result["kickoff"] = fixture.get("fixture", {}).get("date")
+                result["league"] = league.get("name")
+                result["country"] = league.get("country")
+                result["team_stats_based"] = True
+                result["correct_score"] = result["correct_scores"][0]
+                result["confidence_score"] = round(
+                    result["correct_score"]["probability"] * 0.65
+                    + result["result"]["home" if result["result"]["home"] >= result["result"]["away"] and result["result"]["home"] >= result["result"]["draw"] else "away" if result["result"]["away"] >= result["result"]["draw"] else "draw"] * 0.35,
+                    2
+                )
+                result["analysis_id"] = save_analysis(result["home"], result["away"], result)
+                ranked.append(result)
+            except Exception as exc:
+                errors.append({"fixture": f'{home.get("name","?")} vs {away.get("name","?")}', "error": str(exc)[:180]})
+
+        ranked.sort(key=lambda item: item["confidence_score"], reverse=True)
+        return jsonify({
+            "date": date,
+            "fixtures_found": len(fixtures),
+            "upcoming_fixtures": len(upcoming),
+            "analyzed": len(ranked),
+            "predictions": ranked[:4],
+            "matches": ranked,
+            "limited_to": 30,
+            "errors": errors[:5],
+            "message": (
+                "Ranked using current-season home/away scoring and conceding averages."
+                if ranked else
+                "Fixtures were found, but usable team statistics were unavailable. No predictions were fabricated."
+            )
+        })
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 502
 
 @app.get("/api/leagues")
 def leagues():
     if not provider.configured:
-        return jsonify({"leagues":[]})
+        return jsonify({"leagues": []})
     try:
-        return jsonify({"leagues":provider.leagues()})
+        return jsonify({"leagues": provider.leagues()})
     except Exception as exc:
-        return jsonify({"error":str(exc)}), 502
+        return jsonify({"error": str(exc)}), 502
 
 @app.post("/api/analyze")
 def analyze():
     body = request.get_json(silent=True) or {}
-    home = str(body.get("home","")).strip()
-    away = str(body.get("away","")).strip()
+    home = str(body.get("home", "")).strip()
+    away = str(body.get("away", "")).strip()
     if not home or not away:
-        return jsonify({"error":"Enter both team names."}), 400
+        return jsonify({"error": "Enter both team names."}), 400
     try:
         result = analyze_match(home, away, body.get("home_goals"), body.get("away_goals"),
                                body.get("home_conceded"), body.get("away_conceded"))
-        match_id = save_analysis(home, away, result)
-        result["analysis_id"] = match_id
+        result["analysis_id"] = save_analysis(home, away, result)
         return jsonify(result)
     except (TypeError, ValueError) as exc:
-        return jsonify({"error":str(exc)}), 400
+        return jsonify({"error": str(exc)}), 400
 
 @app.get("/api/daily-picks")
 def picks():
-    return jsonify({"picks":daily_picks()})
+    return jsonify({"picks": daily_picks()})
 
 @app.get("/api/history")
 def get_history():
-    return jsonify({"history":history()})
+    return jsonify({"history": history()})
 
 @app.get("/api/team-search")
 def team_search():
-    name = request.args.get("q","").strip()
+    name = request.args.get("q", "").strip()
     if len(name) < 2:
-        return jsonify({"teams":[]})
+        return jsonify({"teams": []})
     if not provider.configured:
-        return jsonify({"teams":[],"message":"Configure API_FOOTBALL_KEY."})
+        return jsonify({"teams": [], "message": "Configure API_FOOTBALL_KEY."})
     try:
-        return jsonify({"teams":provider.search_teams(name)})
+        return jsonify({"teams": provider.search_teams(name)})
     except Exception as exc:
-        return jsonify({"error":str(exc)}), 502
+        return jsonify({"error": str(exc)}), 502
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.getenv("PORT",5000)), debug=False)
+    app.run(host="0.0.0.0", port=int(os.getenv("PORT", 5000)), debug=False)
