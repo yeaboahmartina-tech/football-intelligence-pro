@@ -33,7 +33,8 @@
         if (!response.ok) throw new Error(data.error || data.message || ('Server returned HTTP ' + response.status));
         const predictions = Array.isArray(data.predictions) ? data.predictions : [];
         const matches = Array.isArray(data.matches) ? data.matches : [];
-        if (status()) status().textContent = data.message || 'Analysis completed. ' + predictions.length + ' recommended predictions found.';
+        const firstDiagnostic = data.statistics_diagnostics?.[0]?.reason || data.errors?.[0]?.error || '';
+        if (status()) status().textContent = (data.message || 'Analysis completed. ' + predictions.length + ' recommended predictions found.') + (firstDiagnostic ? ' Diagnostic: ' + firstDiagnostic : '');
         const summary = byId('summary');
         if (summary) {
           summary.classList.remove('hidden');
@@ -47,7 +48,7 @@
           ).join('') : '<p class="muted">No reliable predictions were returned. The server response is shown below.</p>';
         }
         if (results) results.classList.remove('hidden');
-        if (output) output.textContent = matches.length ? matches.length + ' matches analysed. Top picks are displayed above.' : JSON.stringify(data, null, 2);
+        if (output) output.textContent = matches.length ? matches.length + ' matches analysed. Top picks are displayed above.' : JSON.stringify({statistics_requests:data.statistics_requests, empty_statistics_pairs:data.empty_statistics_pairs, missing_average_pairs:data.missing_average_pairs, statistics_diagnostics:data.statistics_diagnostics, provider_errors:data.errors}, null, 2);
       } catch (error) {
         if (status()) status().textContent = 'Prediction request failed: ' + error.message;
         if (output) output.textContent = 'Diagnostic details: ' + error.message;
