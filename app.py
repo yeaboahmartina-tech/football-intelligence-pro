@@ -3,7 +3,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 from flask import Flask, jsonify, render_template, request
 from dotenv import load_dotenv
-from fip.db import init_db, save_analysis, daily_picks, history, performance
+from fip.db import init_db, save_analysis, daily_picks, history, performance, pending_dates, settle_fixture
 from fip.engine import analyze_match
 from fip.providers import FootballProvider
 
@@ -198,6 +198,22 @@ def analyze_fixture(fixture_id):
         return jsonify({"error": "No saved analysis exists for this fixture and date."}), 404
     return jsonify(row)
 
-@app.get("/api/results")
-def results():
-    return jsonify({"message": "Result settlement is not yet connected to a verified provider workflow.", "settled": 0})
+@app.post("/api/settle-results")
+def settle_results():
+    if not provider.configured:
+        return jsonify({"error": "API-Football is not configured."}), 503
+    settled = 0
+    checked_dates = pending_dates()
+    try:
+        for match_date in checked_dates:
+            for fixture in provider.fixtures(date=match_date, timezone="Africa/Accra"):
+                fx = fixture.get("fixture", {})
+                status = (fx.get("status") or {}).get("short")
+                goals = fixture.get("goals") or {}
+                if status not in ("FT", "AET", "PEN") or goals.get("home") is None or goals.get("away") is None:
+                    continue
+                settled += settle_fixture(fx.get("id"), match_date, goals["home"], goals["away"])
+        return jsonify({"checked_dates": checked_dates, "newly_settled": settled,
+                        "performance": performance()})
+    except Exception as exc:
+        return jsonify({"error": str(exc)[:240], "newly_settled": settled}), 502
