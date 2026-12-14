@@ -20,6 +20,13 @@ def setup():
 def index():
     return render_template("index.html")
 
+@app.get("/sw.js")
+def service_worker():
+    response = app.send_static_file("sw.js")
+    response.headers["Service-Worker-Allowed"] = "/"
+    response.headers["Cache-Control"] = "no-cache"
+    return response
+
 @app.get("/api/health")
 def health():
     return jsonify({"status": "ok", "provider_configured": provider.configured, "timezone": "Africa/Accra"})
