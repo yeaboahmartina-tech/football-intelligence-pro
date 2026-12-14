@@ -79,6 +79,7 @@ def generate_today():
 
         def get_free_plan_statistics(team_id, league_id, requested_season):
             """Use current-season stats when allowed; otherwise use clearly labelled historical data."""
+            nonlocal stats_requests
             cache_key = (team_id, league_id, requested_season)
             if cache_key in stats_cache:
                 return stats_cache[cache_key]
@@ -126,7 +127,7 @@ def generate_today():
                             "allowed_fallback_seasons": [2024, 2023, 2022]
                         })
                     continue
-                stats_season_used = min(home_stats_season, away_stats_season)
+                stats_season_used = home_stats_season if home_stats_season == away_stats_season else None
                 if home_stats_season != season or away_stats_season != season:
                     historical_fallback_count += 1
                 if not hs or not aws:
@@ -164,10 +165,10 @@ def generate_today():
                 result["league"] = league.get("name")
                 result["country"] = league.get("country")
                 result["team_stats_based"] = True
-                result["statistics_season"] = stats_season_used
+                result["statistics_seasons"] = {"home": home_stats_season, "away": away_stats_season}
                 result["statistics_label"] = (
-                    "Historical baseline — " + str(stats_season_used) + " season; not current form"
-                    if stats_season_used != season else "Current-season team statistics"
+                    "Historical baseline — home " + str(home_stats_season) + ", away " + str(away_stats_season) + "; not current form"
+                    if home_stats_season != season or away_stats_season != season else "Current-season team statistics"
                 )
                 result["correct_score"] = result["correct_scores"][0]
                 result["confidence_score"] = round(
