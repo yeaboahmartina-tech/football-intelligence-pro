@@ -3,7 +3,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 from flask import Flask, jsonify, render_template, request
 from dotenv import load_dotenv
-from fip.db import init_db, save_analysis, daily_picks, history
+from fip.db import init_db, save_analysis, daily_picks, history, performance
 from fip.engine import analyze_match
 from fip.providers import FootballProvider
 
@@ -22,7 +22,7 @@ def index():
 
 @app.get("/api/health")
 def health():
-    return jsonify({"status": "ok", "provider_configured": provider.configured})
+    return jsonify({"status": "ok", "provider_configured": provider.configured, "timezone": "Africa/Accra"})
 
 @app.get("/api/fixtures")
 def fixtures():
@@ -48,7 +48,7 @@ def generate_today():
         return jsonify({"error": "Live data is not connected. Add API_FOOTBALL_KEY in Render Environment."}), 503
 
     today = request.get_json(silent=True) or {}
-    date = today.get("date") or datetime.now().strftime("%Y-%m-%d")
+    date = today.get("date") or datetime.now(ZoneInfo("Africa/Accra")).date().isoformat()
     try:
         fixtures = provider.fixtures(date=date, timezone="Africa/Accra")
         upcoming = [
@@ -105,7 +105,7 @@ def generate_today():
                     + result["result"]["home" if result["result"]["home"] >= result["result"]["away"] and result["result"]["home"] >= result["result"]["draw"] else "away" if result["result"]["away"] >= result["result"]["draw"] else "draw"] * 0.35,
                     2
                 )
-                result["analysis_id"] = save_analysis(result["home"], result["away"], result)
+                result["analysis_id"] = save_analysis(result["home"], result["away"], result, result["fixture_id"], date)
                 ranked.append(result)
             except Exception as exc:
                 errors.append({"fixture": f'{home.get("name","?")} vs {away.get("name","?")}', "error": str(exc)[:180]})
@@ -155,7 +155,7 @@ def analyze():
 
 @app.get("/api/daily-picks")
 def picks():
-    return jsonify({"picks": daily_picks()})
+    return jsonify({"picks": daily_picks(request.args.get("date"))})
 
 @app.get("/api/history")
 def get_history():
@@ -175,3 +175,29 @@ def team_search():
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.getenv("PORT", 5000)), debug=False)
+
+ 
+@app.get("/api/provider-status")
+def provider_status():
+    if not provider.configured:
+        return jsonify({"configured": False, "reachable": False, "message": "API_FOOTBALL_KEY is missing."}), 503
+    try:
+        return jsonify(provider.provider_status())
+    except Exception as exc:
+        return jsonify({"configured": True, "reachable": False, "message": str(exc)[:240]}), 502
+
+@app.get("/api/performance")
+def get_performance():
+    return jsonify(performance())
+
+@app.get("/api/analyze/<int:fixture_id>")
+def analyze_fixture(fixture_id):
+    match_date = request.args.get("date") or datetime.now(ZoneInfo("Africa/Accra")).date().isoformat()
+    row = next((x for x in history(500) if x.get("fixture_id") == fixture_id and x.get("match_date") == match_date), None)
+    if not row:
+        return jsonify({"error": "No saved analysis exists for this fixture and date."}), 404
+    return jsonify(row)
+
+@app.get("/api/results")
+def results():
+    return jsonify({"message": "Result settlement is not yet connected to a verified provider workflow.", "settled": 0})
