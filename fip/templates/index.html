@@ -33,10 +33,10 @@ $('generate').onclick=async()=>{
   $('status').textContent=d.message||'Analysis complete.';
   $('summary').classList.remove('hidden');
   $('summary').innerHTML='<div class="metric"><small>Fixtures found</small><b>'+d.fixtures_found+'</b></div><div class="metric"><small>Upcoming</small><b>'+d.upcoming_fixtures+'</b></div><div class="metric"><small>Analysed with team stats</small><b>'+d.analyzed+'</b></div><div class="metric"><small>Daily shortlist</small><b>'+d.predictions.length+'/4</b></div>';
-  if(d.predictions.length){$('daily-results').classList.remove('hidden');$('top-picks').innerHTML=d.predictions.map(renderPick).join('');}
+  const picks=Array.isArray(d.predictions)?d.predictions:[];const matches=Array.isArray(d.matches)?d.matches:[];if(picks.length){$('daily-results').classList.remove('hidden');$('top-picks').innerHTML=picks.map(renderPick).join('');}
   else $('top-picks').innerHTML='<p class="muted">No reliable picks available for this date. Try again later or check API access and competition statistics.</p>';
-  $('all-count').textContent='Showing '+d.matches.length+' analysed fixtures (maximum 30 per run to control API usage).';
-  $('all-matches').innerHTML=d.matches.length?d.matches.map((x,i)=>renderPick(x,i)).join(''):'No matches had sufficient team statistics for analysis.';
+  $('all-count').textContent='Showing '+matches.length+' analysed fixtures (maximum 30 per run to control API usage).';
+  $('all-matches').innerHTML=matches.length?matches.map((x,i)=>renderPick(x,i)).join(''):'No matches had sufficient team statistics for analysis.';if(Array.isArray(d.errors)&&d.errors.length){$('all-matches').innerHTML+='<details><summary>Provider diagnostics</summary><pre>'+esc(d.errors.map(e=>(e.fixture||'Fixture')+': '+e.error).join('\\n'))+'</pre></details>';}
   $('market-note').textContent='*Corner, first-half and highest-scoring-half values are model estimates, not verified market data. HT/FT combinations are statistical approximations.';
  }catch(e){$('status').textContent=e.message;$('all-matches').textContent='Could not complete daily analysis.';}
  finally{btn.disabled=false;btn.textContent='⚡ GENERATE TODAY’S PREDICTIONS';}
