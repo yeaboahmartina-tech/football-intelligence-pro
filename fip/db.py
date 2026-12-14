@@ -35,6 +35,7 @@ def init_db():
         ):
             if name not in existing:
                 c.execute(f"ALTER TABLE analyses ADD COLUMN {name} {ddl}")
+        c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_analyses_fixture_date ON analyses(fixture_id, match_date)")
 
 
 def save_analysis(home, away, result, fixture_id=None, match_date=None):
