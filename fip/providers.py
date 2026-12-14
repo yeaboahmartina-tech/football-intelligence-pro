@@ -36,8 +36,11 @@ class FootballProvider:
         params = {"team": team_id, "league": league_id, "season": season}
         if date:
             params["date"] = date
-        rows = self._get("/teams/statistics", params)
-        return rows[0] if rows else None
+        response = self._get("/teams/statistics", params)
+        # API-Football returns team statistics as one object, unlike fixtures lists.
+        if isinstance(response, dict):
+            return response
+        return response[0] if response else None
 
     def predictions(self, fixture_id):
         rows = self._get("/predictions", {"fixture": fixture_id})
