@@ -63,5 +63,5 @@ class FootballProvider:
         if not self.configured:
             return {"configured": False, "reachable": False, "message": "API key is missing."}
         rows = self._get("/status", ttl=30)
-        return {"configured": True, "reachable": True, "status": rows[0] if rows else {},
+        return {"configured": True, "reachable": True, "status": rows if isinstance(rows, dict) else (rows[0] if rows else {}),
                 "message": "API-Football accepted the credential."}
