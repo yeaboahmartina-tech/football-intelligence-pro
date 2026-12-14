@@ -34,7 +34,10 @@
         const predictions = Array.isArray(data.predictions) ? data.predictions : [];
         const matches = Array.isArray(data.matches) ? data.matches : [];
         const firstDiagnostic = data.statistics_diagnostics?.[0]?.reason || data.errors?.[0]?.error || '';
-        if (status()) status().textContent = (data.message || 'Analysis completed. ' + predictions.length + ' recommended predictions found.') + (firstDiagnostic ? ' Diagnostic: ' + firstDiagnostic : '');
+        const historicalNotice = Number(data.historical_fallback_matches || 0) > 0
+          ? ' Historical free-plan data was used for ' + data.historical_fallback_matches + ' match(es); it is not current form.'
+          : '';
+        if (status()) status().textContent = (data.message || 'Analysis completed. ' + predictions.length + ' recommended predictions found.') + historicalNotice + (firstDiagnostic ? ' Diagnostic: ' + firstDiagnostic : '');
         const summary = byId('summary');
         if (summary) {
           summary.classList.remove('hidden');
@@ -44,11 +47,11 @@
         const results = byId('daily-results');
         if (top) {
           top.innerHTML = predictions.length ? predictions.map((p,i) =>
-            '<article class="pick"><b>#'+(i+1)+' '+String(p.home||'')+' vs '+String(p.away||'')+'</b><p>Best correct score: <strong>'+String(p.correct_score?.score || p.correct_scores?.[0]?.score || '—')+'</strong></p><p>Kick-off: '+String(p.kickoff||'TBC')+'</p></article>'
+            '<article class="pick"><b>#'+(i+1)+' '+String(p.home||'')+' vs '+String(p.away||'')+'</b><p>Best correct score: <strong>'+String(p.correct_score?.score || p.correct_scores?.[0]?.score || '—')+'</strong></p><p>Kick-off: '+String(p.kickoff||'TBC')+'</p><p class="muted">'+String(p.statistics_label || 'Statistics source not specified')+'</p></article>'
           ).join('') : '<p class="muted">No reliable predictions were returned. The server response is shown below.</p>';
         }
         if (results) results.classList.remove('hidden');
-        if (output) output.textContent = matches.length ? matches.length + ' matches analysed. Top picks are displayed above.' : JSON.stringify({statistics_requests:data.statistics_requests, empty_statistics_pairs:data.empty_statistics_pairs, missing_average_pairs:data.missing_average_pairs, statistics_diagnostics:data.statistics_diagnostics, provider_errors:data.errors}, null, 2);
+        if (output) output.textContent = matches.length ? matches.length + ' matches analysed. Top picks are displayed above. ' + (data.statistics_source_notice || '') : JSON.stringify({statistics_requests:data.statistics_requests, historical_fallback_matches:data.historical_fallback_matches, empty_statistics_pairs:data.empty_statistics_pairs, missing_average_pairs:data.missing_average_pairs, statistics_diagnostics:data.statistics_diagnostics, provider_errors:data.errors}, null, 2);
       } catch (error) {
         if (status()) status().textContent = 'Prediction request failed: ' + error.message;
         if (output) output.textContent = 'Diagnostic details: ' + error.message;
