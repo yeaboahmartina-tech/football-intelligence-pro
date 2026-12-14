@@ -1,5 +1,6 @@
 import os
 from datetime import datetime
+from zoneinfo import ZoneInfo
 from flask import Flask, jsonify, render_template, request
 from dotenv import load_dotenv
 from fip.db import init_db, save_analysis, daily_picks, history
@@ -25,7 +26,7 @@ def health():
 
 @app.get("/api/fixtures")
 def fixtures():
-    date = request.args.get("date") or datetime.now().strftime("%Y-%m-%d")
+    date = request.args.get("date") or datetime.now(ZoneInfo("Africa/Accra")).date().isoformat()
     if not provider.configured:
         return jsonify({"fixtures": [], "demo": True, "message": "API-Football key is not configured."})
     try:
