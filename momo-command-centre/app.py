@@ -5,6 +5,7 @@ from fastapi import FastAPI, HTTPException, Header
 from fastapi.responses import HTMLResponse
 from sqlmodel import SQLModel, Field, Session, create_engine, select
 from sqlalchemy import func
+from pathlib import Path
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./momo.db")
 if DATABASE_URL.startswith("postgres://"):
@@ -98,4 +99,4 @@ def summary():
 
 @app.get("/", response_class=HTMLResponse)
 def home():
-    return HTML
+    return Path(__file__).with_name("index.html").read_text(encoding="utf-8")
